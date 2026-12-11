@@ -59,73 +59,17 @@
                 </h2>
 
                 <p class="text-muted">
-                    Upload your electricity bill and consumption data
-                    to begin the analysis.
+                    Upload a CSV or XLSX file with interval start timestamps
+                    and consumption in kWh.
                 </p>
 
             </div>
 
 
             <!-- Upload Cards -->
-            <div class="row g-4">
+            <div class="row g-4 justify-content-center">
 
-                <!-- Electricity Bill -->
-                <div class="col-md-6">
-
-                    <div class="card border-0 shadow-sm upload-card h-100">
-
-                        <div class="card-body p-4">
-
-                            <div class="upload-icon mb-3">
-                                <i class="bi bi-file-earmark-text"></i>
-                            </div>
-
-                            <h5 class="fw-bold">
-                                Electricity Bill
-                            </h5>
-
-                            <p class="text-muted small">
-                                Upload your electricity bill so the system
-                                can extract billing information using
-                                Amazon Textract later.
-                            </p>
-
-
-                            <label for="billFile"
-                                   class="upload-area">
-
-                                <i class="bi bi-cloud-arrow-up"></i>
-
-                                <span class="d-block fw-semibold mt-2">
-                                    Choose Bill
-                                </span>
-
-                                <small class="text-muted">
-                                    PDF, JPG or PNG
-                                </small>
-
-                            </label>
-
-                            <input
-                                type="file"
-                                id="billFile"
-                                class="d-none"
-                                accept=".pdf,.jpg,.jpeg,.png"
-                            >
-
-                            <div id="billFileName"
-                                 class="small text-muted mt-3">
-                            </div>
-
-                        </div>
-
-                    </div>
-
-                </div>
-
-
-                <!-- Consumption Data -->
-                <div class="col-md-6">
+                <div class="col-md-8">
 
                     <div class="card border-0 shadow-sm upload-card h-100">
 
@@ -140,8 +84,10 @@
                             </h5>
 
                             <p class="text-muted small">
-                                Upload historical electricity consumption
-                                data for analysis using Pandas and NumPy.
+                                Required columns: <code>timestamp</code> and
+                                <code>consumption_kwh</code>. Each value must
+                                be energy consumed during the interval
+                                beginning at that timestamp.
                             </p>
 
 
@@ -151,11 +97,11 @@
                                 <i class="bi bi-cloud-arrow-up"></i>
 
                                 <span class="d-block fw-semibold mt-2">
-                                    Choose Data File
+                                    Choose Consumption Dataset
                                 </span>
 
                                 <small class="text-muted">
-                                    CSV or Excel
+                                    CSV or XLSX · maximum 16 MB
                                 </small>
 
                             </label>
@@ -164,7 +110,7 @@
                                 type="file"
                                 id="consumptionFile"
                                 class="d-none"
-                                accept=".csv,.xlsx,.xls"
+                                accept=".csv,.xlsx"
                             >
 
                             <div id="consumptionFileName"
@@ -180,7 +126,12 @@
             </div>
 
 
-            <!-- Upload Button -->
+            <div id="uploadMessage"
+                 class="alert d-none mt-4"
+                 role="status"
+                 aria-live="polite">
+            </div>
+
             <div class="text-center mt-5">
 
                 <button
@@ -189,11 +140,12 @@
                     class="btn btn-primary btn-lg px-5"
                 >
                     <i class="bi bi-cloud-upload me-2"></i>
-                    Upload & Continue
+                    Analyze Dataset
                 </button>
 
                 <p class="text-muted small mt-3">
-                    Both files will be processed for energy analysis.
+                    Only data you upload is analyzed. The bundled sample is
+                    for testing and is never loaded automatically.
                 </p>
 
             </div>

@@ -1,2 +1,6 @@
 .env
 **/.env
+backend/instance/
+backend/uploads/
+__pycache__/
+*.py[cod]

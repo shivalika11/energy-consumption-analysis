@@ -32,8 +32,8 @@
 
         <div class="d-flex align-items-center gap-3">
 
-            <span class="text-muted small d-none d-md-block">
-                Welcome, User
+            <span id="welcomeName" class="text-muted small d-none d-md-block">
+                Energy analysis
             </span>
 
            
@@ -80,6 +80,20 @@
 </a>
     </div>
 
+    <div class="d-flex flex-column flex-md-row justify-content-between
+        align-items-md-center gap-2 mb-3">
+        <p id="analysisStatus" class="text-muted small mb-0" role="status">
+            Loading your saved analyses...
+        </p>
+        <label class="d-flex align-items-center gap-2 small text-muted"
+               for="analysisSelect">
+            Saved analyses
+            <select id="analysisSelect" class="form-select form-select-sm"
+            aria-label="Select a saved analysis">
+        <option value="">No analysis selected</option>
+            </select>
+        </label>
+    </div>
 
     <!-- Summary Cards -->
     <div class="row g-4 mb-4">
@@ -99,7 +113,7 @@
                             </p>
 
                             <h3 class="fw-bold mb-0">
-                                2,450
+                                <span id="totalConsumption">—</span>
                                 <small class="fs-6 text-muted">
                                     kWh
                                 </small>
@@ -138,7 +152,7 @@
                             </p>
 
                             <h3 class="fw-bold mb-0">
-                                81.6
+                                <span id="averageDailyConsumption">—</span>
                                 <small class="fs-6 text-muted">
                                     kWh
                                 </small>
@@ -177,7 +191,7 @@
                             </p>
 
                             <h3 class="fw-bold mb-0">
-                                142
+                                <span id="peakConsumption">—</span>
                                 <small class="fs-6 text-muted">
                                     kWh
                                 </small>
@@ -216,7 +230,7 @@
                             </p>
 
                             <h3 class="fw-bold mb-0">
-                                18%
+                                <span id="afterHoursPercent">—</span>
                             </h3>
                         </div>
 
@@ -227,7 +241,7 @@
                     </div>
 
                     <small class="text-muted">
-                        Outside working hours
+                        Of recorded interval energy
                     </small>
 
                 </div>
@@ -261,15 +275,6 @@
                                 Electricity usage over time
                             </p>
                         </div>
-
-                        <select class="form-select form-select-sm"
-                                style="width: auto;">
-
-                            <option>Last 30 Days</option>
-                            <option>Last 7 Days</option>
-                            <option>Last 3 Months</option>
-
-                        </select>
 
                     </div>
 
@@ -327,45 +332,10 @@
                         Consumption Insights
                     </h5>
 
-                    <div class="insight-item">
-                        <i class="bi bi-arrow-up-circle text-primary"></i>
-
-                        <div>
-                            <strong>Peak usage detected</strong>
-
-                            <p class="text-muted small mb-0">
-                                Higher consumption was observed during
-                                working hours.
-                            </p>
-                        </div>
-                    </div>
-
-
-                    <div class="insight-item">
-                        <i class="bi bi-clock text-primary"></i>
-
-                        <div>
-                            <strong>After-hours consumption</strong>
-
-                            <p class="text-muted small mb-0">
-                                Some electricity usage was recorded
-                                outside normal working hours.
-                            </p>
-                        </div>
-                    </div>
-
-
-                    <div class="insight-item">
-                        <i class="bi bi-calendar-week text-primary"></i>
-
-                        <div>
-                            <strong>Weekend usage</strong>
-
-                            <p class="text-muted small mb-0">
-                                Weekend consumption is lower than
-                                regular working days.
-                            </p>
-                        </div>
+                    <div id="analysisInsights">
+                        <p class="text-muted small mb-0">
+                            Upload a dataset to see measured consumption insights.
+                        </p>
                     </div>
 
                 </div>
@@ -388,32 +358,10 @@
                     </h5>
 
 
-                    <div class="recommendation-box">
-
-                        <strong>
-                            Review low-occupancy usage
-                        </strong>
-
-                        <p class="text-muted small mb-0 mt-1">
-                            Consider reviewing lighting, HVAC and
-                            other non-essential equipment usage during
-                            low-occupancy periods.
+                    <div id="analysisRecommendations">
+                        <p class="text-muted small mb-0">
+                            Recommendations appear after an uploaded dataset is analyzed.
                         </p>
-
-                    </div>
-
-
-                    <div class="recommendation-box">
-
-                        <strong>
-                            Check after-hours consumption
-                        </strong>
-
-                        <p class="text-muted small mb-0 mt-1">
-                            Review equipment that may remain active
-                            outside normal business hours.
-                        </p>
-
                     </div>
 
                 </div>
@@ -423,6 +371,8 @@
         </div>
 
     </div>
+
+    <section id="analysisWarnings" class="mt-4" aria-live="polite"></section>
 
 </main>
 

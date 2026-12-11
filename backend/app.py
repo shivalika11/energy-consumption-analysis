@@ -1,5 +1,8 @@
+import hashlib
+import hmac
 import os
 import re
+import uuid
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 
@@ -15,6 +18,10 @@ from flask import (
     redirect,
 )
 from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.utils import secure_filename
+
+from analysis import DatasetError, analyze_bytes
+from storage import LocalAnalysisResultRepository, LocalUploadedFileStorage
 
 
 # ==================================================
@@ -23,12 +30,17 @@ from werkzeug.security import generate_password_hash, check_password_hash
 BASE_DIR = Path(__file__).resolve().parent.parent
 BACKEND_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BASE_DIR / "frontend"
+INSTANCE_DIR = BACKEND_DIR / "instance"
+UPLOADS_DIR = BACKEND_DIR / "uploads"
 
 
 # ==================================================
 # 2. LOAD ENVIRONMENT VARIABLES
 # ==================================================
+# Prefer backend-local settings, while allowing the repository-root .env used
+# by this project. Existing process environment variables retain precedence.
 load_dotenv(BACKEND_DIR / ".env")
+load_dotenv(BASE_DIR / ".env")
 
 AWS_REGION = os.getenv("AWS_REGION", "ap-south-1")
 USERS_TABLE_NAME = os.getenv("USERS_TABLE", "EnergyUsers")
@@ -36,7 +48,8 @@ SECRET_KEY = os.getenv("SECRET_KEY")
 
 if not SECRET_KEY:
     raise RuntimeError(
-        "SECRET_KEY is missing. Please configure it in backend/.env"
+        "SECRET_KEY is missing. Configure it in the repository .env "
+        "or backend/.env file."
     )
 
 
@@ -47,6 +60,7 @@ app = Flask(__name__)
 
 app.config.update(
     SECRET_KEY=SECRET_KEY,
+    MAX_CONTENT_LENGTH=16 * 1024 * 1024,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
 
@@ -67,6 +81,47 @@ dynamodb = boto3.resource(
 )
 
 users_table = dynamodb.Table(USERS_TABLE_NAME)
+uploaded_file_storage = LocalUploadedFileStorage(UPLOADS_DIR)
+analysis_result_repository = LocalAnalysisResultRepository(
+    INSTANCE_DIR / "analyses.sqlite3"
+)
+
+
+def _user_id_from_email(email):
+    normalized_email = email.strip().lower().encode("utf-8")
+    return hmac.new(
+        SECRET_KEY.encode("utf-8"),
+        normalized_email,
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def _authenticated_user_id():
+    email = session.get("user_email")
+    if not isinstance(email, str) or not email.strip():
+        return None
+    return _user_id_from_email(email)
+
+
+def _business_profile_for_user(email):
+    response = users_table.get_item(
+        Key={"email": email},
+        ConsistentRead=True,
+    )
+    user = response.get("Item", {})
+    return {
+        "opening_time": user.get("opening_time", ""),
+        "closing_time": user.get("closing_time", ""),
+        "low_occupancy": user.get("low_occupancy", ""),
+    }
+
+
+@app.errorhandler(413)
+def request_entity_too_large(_error):
+    return jsonify({
+        "success": False,
+        "message": "The uploaded file exceeds the 16 MB limit.",
+    }), 413
 
 
 # ==================================================
@@ -291,6 +346,7 @@ def login():
         session.clear()
 
         session["user_email"] = email
+        session["user_id"] = _user_id_from_email(email)
         session["full_name"] = user.get("full_name", "")
         session.permanent = True
 
@@ -461,7 +517,7 @@ def business_profile():
             # Only update an existing registered user's record.
             ConditionExpression="attribute_exists(email)",
         )
-
+        
         return jsonify({
             "success": True,
             "message": "Business profile saved successfully.",
@@ -478,7 +534,168 @@ def business_profile():
 
 
 # ==================================================
-# 14. USER LOGOUT
+# 14. CONSUMPTION ANALYSIS
+# ==================================================
+@app.route("/api/analyses", methods=["GET", "POST"])
+def analyses():
+    user_id = _authenticated_user_id()
+    if user_id is None:
+        return jsonify({
+            "success": False,
+            "message": "Please log in first.",
+        }), 401
+
+    if request.method == "GET":
+        try:
+            return jsonify({
+                "analyses": analysis_result_repository.list_for_user(user_id),
+            }), 200
+        except Exception:
+            app.logger.exception("Could not retrieve analysis results")
+            return jsonify({
+                "success": False,
+                "message": "Could not load your analyses.",
+            }), 500
+
+    upload = request.files.get("file")
+    if upload is None or not upload.filename:
+        return jsonify({
+            "success": False,
+            "message": "Choose a CSV or XLSX consumption dataset to upload.",
+        }), 400
+
+    original_filename = secure_filename(upload.filename)
+    if not original_filename:
+        return jsonify({
+            "success": False,
+            "message": "The uploaded file must have a valid filename.",
+        }), 400
+
+    extension = Path(original_filename).suffix.lower()
+    if extension not in {".csv", ".xlsx"}:
+        return jsonify({
+            "success": False,
+            "message": "Only CSV and XLSX consumption datasets are supported.",
+        }), 400
+
+    file_type = extension[1:]
+    content = upload.read(app.config["MAX_CONTENT_LENGTH"] + 1)
+    if len(content) > app.config["MAX_CONTENT_LENGTH"]:
+        return jsonify({
+            "success": False,
+            "message": "The uploaded file exceeds the 16 MB limit.",
+        }), 413
+
+    uploaded_at = datetime.now(timezone.utc).isoformat()
+    try:
+        profile = _business_profile_for_user(session["user_email"])
+        analysis = analyze_bytes(content, file_type, profile)
+    except DatasetError as error:
+        return jsonify({
+            "success": False,
+            "message": str(error),
+        }), 400
+    except Exception:
+        app.logger.exception("Could not analyze uploaded consumption data")
+        return jsonify({
+            "success": False,
+            "message": "Could not analyze this dataset. Please try again.",
+        }), 500
+
+    result = {
+        "analysis_id": str(uuid.uuid4()),
+        "user_id": user_id,
+        "original_filename": original_filename,
+        "file_type": file_type,
+        "uploaded_at": uploaded_at,
+        "analyzed_at": datetime.now(timezone.utc).isoformat(),
+        **analysis,
+    }
+    storage_key = f"{result['analysis_id']}.{file_type}"
+
+    try:
+        uploaded_file_storage.save(storage_key, content)
+        analysis_result_repository.save(result, storage_key)
+    except Exception:
+        try:
+            uploaded_file_storage.delete(storage_key)
+        except Exception:
+            app.logger.exception("Could not clean up an incomplete upload")
+        app.logger.exception("Could not persist analysis result")
+        return jsonify({
+            "success": False,
+            "message": "Could not save this analysis. Please try again.",
+        }), 500
+
+    return jsonify({
+        "success": True,
+        "analysis": result,
+    }), 201
+
+
+@app.route("/api/analyses/latest", methods=["GET"])
+def latest_analysis():
+    user_id = _authenticated_user_id()
+    if user_id is None:
+        return jsonify({
+            "success": False,
+            "message": "Please log in first.",
+        }), 401
+
+    try:
+        results = analysis_result_repository.list_for_user(user_id, limit=1)
+        if not results:
+            return jsonify({
+                "analysis": None,
+            }), 200
+        return jsonify({
+            "analysis": results[0],
+        }), 200
+    except Exception:
+        app.logger.exception("Could not retrieve latest analysis")
+        return jsonify({
+            "success": False,
+            "message": "Could not load your latest analysis.",
+        }), 500
+
+
+@app.route("/api/analyses/<analysis_id>", methods=["GET"])
+def get_analysis(analysis_id):
+    user_id = _authenticated_user_id()
+    if user_id is None:
+        return jsonify({
+            "success": False,
+            "message": "Please log in first.",
+        }), 401
+
+    try:
+        uuid.UUID(analysis_id)
+    except (ValueError, TypeError, AttributeError):
+        return jsonify({
+            "success": False,
+            "message": "Analysis not found.",
+        }), 404
+
+    try:
+        result = analysis_result_repository.get_for_user(analysis_id, user_id)
+        if result is None:
+            return jsonify({
+                "success": False,
+                "message": "Analysis not found.",
+            }), 404
+        return jsonify({
+            "analysis": result,
+        }), 200
+    except Exception:
+        app.logger.exception("Could not retrieve requested analysis")
+        return jsonify({
+            "success": False,
+            "message": "Could not load this analysis.",
+        }), 500
+
+
+# ==================================================
+# 15. USER LOGOUT
 # ==================================================
 @app.route("/logout", methods=["POST"])
 def logout():
@@ -489,7 +706,7 @@ def logout():
 
 
 # ==================================================
-# 15. RUN FLASK APPLICATION
+# 16. RUN FLASK APPLICATION
 # ==================================================
 if __name__ == "__main__":
 
