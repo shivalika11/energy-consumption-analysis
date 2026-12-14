@@ -68,21 +68,15 @@
 
             <!-- Upload Cards -->
             <div class="row g-4 justify-content-center">
-
                 <div class="col-md-8">
-
                     <div class="card border-0 shadow-sm upload-card h-100">
-
                         <div class="card-body p-4">
-
                             <div class="upload-icon mb-3">
                                 <i class="bi bi-filetype-csv"></i>
                             </div>
-
                             <h5 class="fw-bold">
                                 Consumption Data
                             </h5>
-
                             <p class="text-muted small">
                                 Required columns: <code>timestamp</code> and
                                 <code>consumption_kwh</code>. Each value must
@@ -90,39 +84,125 @@
                                 beginning at that timestamp.
                             </p>
 
-
                             <label for="consumptionFile"
                                    class="upload-area">
-
                                 <i class="bi bi-cloud-arrow-up"></i>
-
                                 <span class="d-block fw-semibold mt-2">
                                     Choose Consumption Dataset
                                 </span>
-
                                 <small class="text-muted">
                                     CSV or XLSX · maximum 16 MB
                                 </small>
-
                             </label>
-
                             <input
                                 type="file"
                                 id="consumptionFile"
                                 class="d-none"
                                 accept=".csv,.xlsx"
                             >
-
                             <div id="consumptionFileName"
                                  class="small text-muted mt-3">
                             </div>
-
                         </div>
-
                     </div>
-
                 </div>
+                <div class="col-md-8">
+                    <div class="card border-0 shadow-sm upload-card h-100">
+                        <div class="card-body p-4">
+                            <div class="upload-icon mb-3">
+                                <i class="bi bi-receipt"></i>
+                            </div>
+                            <h5 class="fw-bold">
+                                Electricity Bill
+                            </h5>
+                            <p class="text-muted small">
+                                Extract the billing period, dates, amount
+                                payable, units, and account details from a bill.
+                            </p>
 
+                            <label for="billFile" class="upload-area">
+                                <i class="bi bi-image"></i>
+                                <span class="d-block fw-semibold mt-2">
+                                    Choose Electricity Bill Image
+                                </span>
+                                <small class="text-muted">
+                                    JPG, JPEG, or PNG · maximum 10 MB
+                                </small>
+                            </label>
+                            <input
+                                type="file"
+                                id="billFile"
+                                class="d-none"
+                                accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                            >
+                            <div id="billFileName"
+                                 class="small text-muted mt-3">
+                            </div>
+
+                            <div id="billUploadProgress" class="d-none mt-3">
+                                <div
+                                    class="progress"
+                                    role="progressbar"
+                                    aria-label="Electricity bill upload progress"
+                                    aria-valuemin="0"
+                                    aria-valuemax="100"
+                                >
+                                    <div
+                                        id="billUploadProgressBar"
+                                        class="progress-bar"
+                                        style="width: 0%"
+                                    ></div>
+                                </div>
+                                <div
+                                    id="billUploadProgressText"
+                                    class="small text-muted mt-2"
+                                    aria-live="polite"
+                                >
+                                    Preparing upload...
+                                </div>
+                            </div>
+
+                            <div
+                                id="billUploadMessage"
+                                class="alert d-none mt-3"
+                                role="status"
+                                aria-live="polite"
+                            ></div>
+                            <button
+                                type="button"
+                                id="uploadBillButton"
+                                class="btn btn-outline-primary mt-3"
+                            >
+                                <i class="bi bi-file-earmark-text me-2"></i>
+                                Extract Bill Details
+                            </button>
+
+                            <section
+                                id="billSummary"
+                                class="border rounded p-3 mt-4 d-none"
+                                aria-live="polite"
+                            >
+                                <h6 class="fw-bold">Extracted bill summary</h6>
+                                <dl class="row small mb-0">
+                                    <dt class="col-sm-5">Bill date</dt>
+                                    <dd id="billDate" class="col-sm-7"></dd>
+                                    <dt class="col-sm-5">Billing period</dt>
+                                    <dd id="billBillingPeriod" class="col-sm-7"></dd>
+                                    <dt class="col-sm-5">Units consumed</dt>
+                                    <dd id="billUnits" class="col-sm-7"></dd>
+                                    <dt class="col-sm-5">Total amount</dt>
+                                    <dd id="billTotalAmount" class="col-sm-7"></dd>
+                                    <dt class="col-sm-5">Due date</dt>
+                                    <dd id="billDueDate" class="col-sm-7"></dd>
+                                    <dt class="col-sm-5">Consumer/account number</dt>
+                                    <dd id="billAccountNumber" class="col-sm-7"></dd>
+                                    <dt class="col-sm-5">Meter number</dt>
+                                    <dd id="billMeterNumber" class="col-sm-7"></dd>
+                                </dl>
+                            </section>
+                        </div>
+                    </div>
+                </div>
             </div>
 
 

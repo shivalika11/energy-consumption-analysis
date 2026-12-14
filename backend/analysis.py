@@ -68,8 +68,8 @@ def _is_in_period(value, start, end):
     return value >= start or value < end
 
 
-def analyze_bytes(content, file_type, business_profile=None):
-    """Analyze interval-energy records in CSV or XLSX bytes."""
+def read_interval_records(content, file_type):
+    """Read and validate interval-energy records from CSV or XLSX bytes."""
     frame = _read_frame(content, file_type)
     if frame.empty:
         raise DatasetError("The dataset has no data rows.")
@@ -140,6 +140,13 @@ def analyze_bytes(content, file_type, business_profile=None):
     records = records.sort_values("timestamp").reset_index(drop=True)
     if records["timestamp"].duplicated().any():
         raise DatasetError("The dataset contains duplicate timestamps.")
+
+    return records, warnings
+
+
+def analyze_bytes(content, file_type, business_profile=None):
+    """Analyze interval-energy records in CSV or XLSX bytes."""
+    records, warnings = read_interval_records(content, file_type)
 
     if len(records) > 1:
         deltas = records["timestamp"].diff().dropna().dt.total_seconds()

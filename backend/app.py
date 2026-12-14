@@ -7,7 +7,7 @@ from pathlib import Path
 from datetime import datetime, timezone, timedelta
 
 import boto3
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 from dotenv import load_dotenv
 from flask import (
     Flask,
@@ -21,7 +21,20 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 from analysis import DatasetError, analyze_bytes
-from storage import LocalAnalysisResultRepository, LocalUploadedFileStorage
+from bill_comparison import compare_bill_and_dataset
+from electricity_bill import (
+    BillExtractionError,
+    BillOCRProcessingError,
+    create_bill_extractor,
+)
+from notifications import EnergyNotificationService
+from storage import (
+    LocalBillExtractionRepository,
+    LocalAnalysisResultRepository,
+    LocalNotificationEventRepository,
+    LocalUploadedFileStorage,
+    S3UploadedFileStorage,
+)
 
 
 # ==================================================
@@ -32,6 +45,7 @@ BACKEND_DIR = Path(__file__).resolve().parent
 FRONTEND_DIR = BASE_DIR / "frontend"
 INSTANCE_DIR = BACKEND_DIR / "instance"
 UPLOADS_DIR = BACKEND_DIR / "uploads"
+BILL_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
 
 
 # ==================================================
@@ -44,6 +58,8 @@ load_dotenv(BASE_DIR / ".env")
 
 AWS_REGION = os.getenv("AWS_REGION", "ap-south-1")
 USERS_TABLE_NAME = os.getenv("USERS_TABLE", "EnergyUsers")
+STORAGE_BACKEND = os.getenv("STORAGE_BACKEND", "local").strip().lower()
+BILL_OCR_BACKEND = os.getenv("BILL_OCR_BACKEND", "tesseract").strip().lower()
 SECRET_KEY = os.getenv("SECRET_KEY")
 
 if not SECRET_KEY:
@@ -81,10 +97,68 @@ dynamodb = boto3.resource(
 )
 
 users_table = dynamodb.Table(USERS_TABLE_NAME)
-uploaded_file_storage = LocalUploadedFileStorage(UPLOADS_DIR)
+if STORAGE_BACKEND == "local":
+    uploaded_file_storage = LocalUploadedFileStorage(UPLOADS_DIR)
+elif STORAGE_BACKEND == "s3":
+    uploaded_file_storage = S3UploadedFileStorage(region_name=AWS_REGION)
+else:
+    raise RuntimeError(
+        "STORAGE_BACKEND must be set to 'local' or 's3'."
+    )
 analysis_result_repository = LocalAnalysisResultRepository(
     INSTANCE_DIR / "analyses.sqlite3"
 )
+bill_extraction_repository = LocalBillExtractionRepository(
+    INSTANCE_DIR / "analyses.sqlite3"
+)
+notification_event_repository = LocalNotificationEventRepository(
+    INSTANCE_DIR / "analyses.sqlite3"
+)
+if isinstance(uploaded_file_storage, S3UploadedFileStorage):
+    bill_file_storage = uploaded_file_storage
+elif os.getenv("S3_BUCKET_NAME"):
+    bill_file_storage = S3UploadedFileStorage(region_name=AWS_REGION)
+else:
+    bill_file_storage = None
+bill_extractor = create_bill_extractor(
+    BILL_OCR_BACKEND,
+    region_name=AWS_REGION,
+)
+notification_service = EnergyNotificationService(
+    notification_event_repository,
+    region_name=AWS_REGION,
+    logger=app.logger,
+)
+
+
+def _notify_analysis_safely(analysis):
+    try:
+        notification_service.notify_analysis(analysis)
+    except Exception as error:
+        app.logger.error(
+            "Energy analysis notifications failed (%s).",
+            error.__class__.__name__,
+        )
+
+
+def _notify_bill_comparison_safely(
+    bill_id,
+    analysis_id,
+    comparison,
+    analysis_date,
+):
+    try:
+        notification_service.notify_bill_comparison(
+            bill_id,
+            analysis_id,
+            comparison,
+            analysis_date,
+        )
+    except Exception as error:
+        app.logger.error(
+            "Bill comparison notifications failed (%s).",
+            error.__class__.__name__,
+        )
 
 
 def _user_id_from_email(email):
@@ -118,9 +192,13 @@ def _business_profile_for_user(email):
 
 @app.errorhandler(413)
 def request_entity_too_large(_error):
+    if request.endpoint == "upload_electricity_bill":
+        message = "The electricity bill image exceeds the 10 MB limit."
+    else:
+        message = "The uploaded file exceeds the 16 MB limit."
     return jsonify({
         "success": False,
-        "message": "The uploaded file exceeds the 16 MB limit.",
+        "message": message,
     }), 413
 
 
@@ -611,7 +689,10 @@ def analyses():
         "analyzed_at": datetime.now(timezone.utc).isoformat(),
         **analysis,
     }
-    storage_key = f"{result['analysis_id']}.{file_type}"
+    storage_key = (
+        f"users/{user_id}/analyses/"
+        f"{result['analysis_id']}.{file_type}"
+    )
 
     try:
         uploaded_file_storage.save(storage_key, content)
@@ -620,17 +701,233 @@ def analyses():
         try:
             uploaded_file_storage.delete(storage_key)
         except Exception:
-            app.logger.exception("Could not clean up an incomplete upload")
-        app.logger.exception("Could not persist analysis result")
+            app.logger.error("Could not clean up an incomplete upload")
+        app.logger.error("Could not persist analysis result")
         return jsonify({
             "success": False,
             "message": "Could not save this analysis. Please try again.",
         }), 500
 
+    _notify_analysis_safely(result)
     return jsonify({
         "success": True,
         "analysis": result,
     }), 201
+
+
+@app.route("/api/electricity-bills", methods=["GET", "POST"])
+def upload_electricity_bill():
+    user_id = _authenticated_user_id()
+    if user_id is None:
+        return jsonify({
+            "success": False,
+            "message": "Please log in first.",
+        }), 401
+
+    if request.method == "GET":
+        try:
+            return jsonify({
+                "bills": bill_extraction_repository.list_for_user(user_id),
+            }), 200
+        except Exception:
+            app.logger.exception("Could not retrieve electricity bills")
+            return jsonify({
+                "success": False,
+                "message": "Could not load your saved bills.",
+            }), 500
+
+    if bill_file_storage is None:
+        app.logger.error("Electricity bill S3 storage is not configured")
+        return jsonify({
+            "success": False,
+            "message": "Electricity bill uploads are not configured.",
+        }), 503
+
+    upload = request.files.get("file")
+    if upload is None or not upload.filename:
+        return jsonify({
+            "success": False,
+            "message": "Choose an electricity bill image to upload.",
+        }), 400
+
+    original_filename = secure_filename(upload.filename)
+    if not original_filename:
+        return jsonify({
+            "success": False,
+            "message": "The uploaded file must have a valid filename.",
+        }), 400
+
+    extension = Path(original_filename).suffix.lower()
+    if extension not in {".jpg", ".jpeg", ".png"}:
+        return jsonify({
+            "success": False,
+            "message": "Only JPG, JPEG, and PNG bill images are supported.",
+        }), 400
+
+    content = upload.read(BILL_UPLOAD_MAX_BYTES + 1)
+    if len(content) > BILL_UPLOAD_MAX_BYTES:
+        return jsonify({
+            "success": False,
+            "message": "The electricity bill image exceeds the 10 MB limit.",
+        }), 413
+
+    valid_signature = (
+        content.startswith(b"\x89PNG\r\n\x1a\n")
+        if extension == ".png"
+        else content.startswith(b"\xff\xd8\xff")
+    )
+    if not valid_signature:
+        return jsonify({
+            "success": False,
+            "message": "The file contents do not match a supported image type.",
+        }), 400
+
+    bill_id = str(uuid.uuid4())
+    uploaded_at = datetime.now(timezone.utc).isoformat()
+    storage_key = f"users/{user_id}/bills/{bill_id}{extension}"
+
+    try:
+        bill_file_storage.save(storage_key, content)
+    except Exception:
+        app.logger.exception("Could not store uploaded electricity bill")
+        return jsonify({
+            "success": False,
+            "message": "Could not store this bill image. Please try again.",
+        }), 503
+
+    try:
+        extraction = bill_extractor.extract(content)
+    except BillExtractionError:
+        _delete_bill_object(storage_key)
+        return jsonify({
+            "success": False,
+            "message": (
+                "Could not detect useful bill details. "
+                "Try a clearer, well-lit image."
+            ),
+        }), 422
+    except BillOCRProcessingError:
+        _delete_bill_object(storage_key)
+        app.logger.exception("Configured OCR engine could not process bill")
+        return jsonify({
+            "success": False,
+            "message": "Could not process this bill right now. Please try again.",
+        }), 502
+    except (BotoCoreError, ClientError):
+        _delete_bill_object(storage_key)
+        app.logger.exception("AWS Textract could not process electricity bill")
+        return jsonify({
+            "success": False,
+            "message": "Could not process this bill right now. Please try again.",
+        }), 502
+    except Exception:
+        _delete_bill_object(storage_key)
+        app.logger.exception("Could not extract electricity bill details")
+        return jsonify({
+            "success": False,
+            "message": "Could not process this bill right now. Please try again.",
+        }), 502
+
+    bill = {
+        "bill_id": bill_id,
+        "user_id": user_id,
+        "original_filename": original_filename,
+        "file_type": extension[1:],
+        "uploaded_at": uploaded_at,
+        "extracted_at": datetime.now(timezone.utc).isoformat(),
+        "fields": extraction["fields"],
+        "raw_text": extraction["raw_text"],
+    }
+
+    try:
+        bill_extraction_repository.save(bill, storage_key)
+    except Exception:
+        _delete_bill_object(storage_key)
+        app.logger.exception("Could not persist electricity bill extraction")
+        return jsonify({
+            "success": False,
+            "message": "Could not save the extracted bill. Please try again.",
+        }), 500
+
+    return jsonify({
+        "success": True,
+        "bill": {
+            "bill_id": bill_id,
+            "fields": extraction["fields"],
+        },
+    }), 201
+
+
+def _delete_bill_object(storage_key):
+    try:
+        bill_file_storage.delete(storage_key)
+    except Exception:
+        app.logger.exception("Could not clean up an incomplete bill upload")
+
+
+@app.route("/api/bill-comparisons", methods=["POST"])
+def compare_bill_with_analysis():
+    user_id = _authenticated_user_id()
+    if user_id is None:
+        return jsonify({
+            "success": False,
+            "message": "Please log in first.",
+        }), 401
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({
+            "success": False,
+            "message": "Select a saved bill and consumption analysis.",
+        }), 400
+    bill_id = payload.get("bill_id")
+    analysis_id = payload.get("analysis_id")
+    try:
+        uuid.UUID(bill_id)
+        uuid.UUID(analysis_id)
+    except (ValueError, TypeError, AttributeError):
+        return jsonify({
+            "success": False,
+            "message": "Select a saved bill and consumption analysis.",
+        }), 400
+
+    try:
+        bill = bill_extraction_repository.get_for_user(bill_id, user_id)
+        analysis = analysis_result_repository.get_for_user(
+            analysis_id,
+            user_id,
+        )
+        upload = analysis_result_repository.get_upload_for_user(
+            analysis_id,
+            user_id,
+        )
+        if bill is None or analysis is None or upload is None:
+            return jsonify({
+                "success": False,
+                "message": "The selected bill or analysis was not found.",
+            }), 404
+
+        dataset_bytes = uploaded_file_storage.read(upload["storage_key"])
+        comparison = compare_bill_and_dataset(
+            bill,
+            upload["file_type"],
+            dataset_bytes,
+        )
+        _notify_bill_comparison_safely(
+            bill_id,
+            analysis_id,
+            comparison,
+            analysis.get("analyzed_at"),
+        )
+        return jsonify({
+            "comparison": comparison,
+        }), 200
+    except Exception:
+        app.logger.exception("Could not compare bill and consumption analysis")
+        return jsonify({
+            "success": False,
+            "message": "Could not compare these records. Please try again.",
+        }), 500
 
 
 @app.route("/api/analyses/latest", methods=["GET"])

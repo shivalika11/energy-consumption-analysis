@@ -4,3 +4,6 @@ boto3
 pandas
 numpy
 openpyxl
+Pillow
+pytesseract
+gunicorn

@@ -1,0 +1,19 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      TESSERACT_CMD: /usr/bin/tesseract
+    ports:
+      - "5000:5000"
+    volumes:
+      - energyanalytics-sqlite:/app/backend/instance
+      - energyanalytics-uploads:/app/backend/uploads
+
+volumes:
+  energyanalytics-sqlite:
+  energyanalytics-uploads:
