@@ -431,7 +431,7 @@ def login():
         return jsonify({
             "success": True,
             "message": "Login successful.",
-            "redirect_url": "/pages/dashboard.html",
+            "redirect_url": "/pages/profile.html",
         }), 200
 
     except Exception:

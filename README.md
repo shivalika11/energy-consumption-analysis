@@ -230,7 +230,7 @@ Registration, login, and business profiles use the existing DynamoDB user table,
 python -m unittest discover -s backend\tests -v
 ```
 
-Once logged in, upload CSV/XLSX data from the Upload Data page. To try the example, choose `backend\sample_data\sample_consumption.csv` yourself; it is not loaded automatically.
+After signing in, configure or review the Business Profile, continue to Upload Data, and then review the saved analysis on the Dashboard. The navigation remains available so you can revisit your profile and previous analyses. To try the example, choose `backend\sample_data\sample_consumption.csv` yourself; it is not loaded automatically.
 
 Analysis results persist across refreshes in the local SQLite database. Original uploads are kept in local storage by default. Do not put these local files in version control or expose the development server publicly.
 

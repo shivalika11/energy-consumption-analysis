@@ -1024,6 +1024,10 @@ class AppTests(unittest.TestCase):
             },
         )
         self.assertEqual(login.status_code, 200)
+        self.assertEqual(
+            login.get_json()["redirect_url"],
+            "/pages/profile.html",
+        )
         self.assertTrue(self.client.get("/api/me").get_json()["authenticated"])
 
         profile = self.client.post(

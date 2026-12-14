@@ -1,16 +1,11 @@
 document.addEventListener("DOMContentLoaded", () => {
     const form = document.getElementById("profileForm");
+    if (!form) {
+        return;
+    }
 
-    if (!form) return;
-
-    const message = document.createElement("div");
-
-    message.className = "alert d-none";
-    message.setAttribute("role", "status");
-    message.setAttribute("aria-live", "polite");
-
-    form.prepend(message);
-
+    const message = document.getElementById("profileMessage");
+    const continueButton = document.getElementById("continueToUpload");
     const fieldIds = [
         "businessName",
         "businessType",
@@ -25,106 +20,81 @@ document.addEventListener("DOMContentLoaded", () => {
         message.className = `alert alert-${type}`;
     }
 
-    // Load existing profile
     async function loadProfile() {
         try {
-            const response = await fetch("/api/profile");
+            const response = await fetch("/api/profile", {
+                credentials: "same-origin"
+            });
+            const data = await response.json();
 
             if (response.status === 401) {
                 window.location.href = "/";
                 return;
             }
-
-            const data = await response.json();
-
             if (!response.ok) {
-                showMessage(
-                    data.message || "Could not load profile.",
-                    "danger"
-                );
+                showMessage(data.message || "Could not load your saved business profile.", "danger");
                 return;
             }
 
             const profile = data.profile || {};
-
             fieldIds.forEach((id) => {
                 const field = document.getElementById(id);
-
                 if (field) {
                     field.value = profile[id] || "";
                 }
             });
-
         } catch (error) {
             console.error("Profile loading error:", error);
-
-            showMessage(
-                "Could not connect to Flask.",
-                "danger"
-            );
+            showMessage("Could not connect to EnergyAnalytics. Please try again.", "danger");
         }
     }
 
-    // Save profile
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
-
-        const button = form.querySelector(
-            'button[type="submit"]'
-        );
-
-        button.disabled = true;
-        button.textContent = "Saving...";
+        message.className = "alert d-none";
+        message.textContent = "";
 
         const profile = {};
-
         fieldIds.forEach((id) => {
             profile[id] = document.getElementById(id).value.trim();
         });
 
+        if (!profile.businessName || !profile.businessType) {
+            form.reportValidity();
+            return;
+        }
+
+        continueButton.disabled = true;
+        continueButton.innerHTML =
+            '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Saving profile';
+
         try {
             const response = await fetch("/api/profile", {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
+                headers: { "Content-Type": "application/json" },
                 credentials: "same-origin",
                 body: JSON.stringify(profile)
             });
-
             const data = await response.json();
 
             if (response.status === 401) {
                 window.location.href = "/";
                 return;
             }
-
             if (!response.ok) {
-                showMessage(
-                    data.message || "Could not save profile.",
-                    "danger"
-                );
+                showMessage(data.message || "Could not save your profile. Please try again.", "danger");
                 return;
             }
 
-            showMessage(
-                data.message || "Profile saved successfully!",
-                "success"
-            );
-
+            showMessage("Profile saved. Opening your data upload…", "success");
+            window.location.assign("/pages/upload.html");
         } catch (error) {
             console.error("Profile saving error:", error);
-
-            showMessage(
-                "Could not connect to Flask.",
-                "danger"
-            );
-
+            showMessage("Could not connect to EnergyAnalytics. Your changes were not saved.", "danger");
         } finally {
-            button.disabled = false;
-
-            button.innerHTML =
-                '<i class="bi bi-check-circle me-2"></i> Save Business Profile';
+            continueButton.disabled = false;
+            continueButton.innerHTML =
+                'Continue to upload <i class="bi bi-arrow-right" aria-hidden="true"></i>';
         }
     });
 

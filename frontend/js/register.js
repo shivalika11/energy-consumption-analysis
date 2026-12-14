@@ -1,59 +1,68 @@
 document.addEventListener("DOMContentLoaded", () => {
     const registerForm = document.getElementById("registerForm");
-
     if (!registerForm) {
-        console.error("Registration form not found!");
         return;
     }
 
+    const message = document.getElementById("registerMessage");
+    const submitButton = registerForm.querySelector('button[type="submit"]');
+
     registerForm.addEventListener("submit", async (event) => {
         event.preventDefault();
+        message.className = "alert d-none";
+        message.textContent = "";
 
-        // Get values using the IDs from register.html
-        const fullName = document.getElementById("fullName").value.trim();
-        const email = document.getElementById("registerEmail").value.trim();
         const password = document.getElementById("registerPassword").value;
         const confirmPassword = document.getElementById("confirmPassword").value;
-
-        // Check whether passwords match
         if (password !== confirmPassword) {
-            alert("Passwords do not match.");
+            showMessage("Passwords do not match.", "danger");
+            document.getElementById("confirmPassword").focus();
             return;
         }
 
+        submitButton.disabled = true;
+        submitButton.innerHTML =
+            '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Creating account';
+
         try {
-            // Send registration data to Flask
             const response = await fetch("/api/register", {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
+                headers: { "Content-Type": "application/json" },
+                credentials: "same-origin",
                 body: JSON.stringify({
-                    full_name: fullName,
-                    email: email,
-                    password: password
+                    full_name: document.getElementById("fullName").value.trim(),
+                    email: document.getElementById("registerEmail").value
+                        .trim().toLowerCase(),
+                    password
                 })
             });
-
             const data = await response.json();
 
             if (!response.ok) {
-                alert(data.message || "Registration failed.");
+                showMessage(data.message || "Could not create your account.", "danger");
                 return;
             }
 
-            alert(data.message);
-            console.log("Server response:", data);
-
+            showMessage(
+                "Your account is ready. Sign in to set up your business profile.",
+                "success"
+            );
             registerForm.reset();
-
         } catch (error) {
             console.error("Registration error:", error);
-
-            alert(
-                "Could not connect to Flask. " +
-                "Make sure the Flask server is running."
+            showMessage(
+                "Could not connect to EnergyAnalytics. Please try again.",
+                "danger"
             );
+        } finally {
+            submitButton.disabled = false;
+            submitButton.innerHTML =
+                'Create account <i class="bi bi-arrow-right ms-2" aria-hidden="true"></i>';
         }
     });
+
+    function showMessage(text, type) {
+        message.textContent = text;
+        message.className = `alert alert-${type} mb-3`;
+    }
 });

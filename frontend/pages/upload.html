@@ -3,250 +3,175 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Upload Data - EnergyAnalytics</title>
-
-    <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
-        rel="stylesheet"
-    >
-
-    <link
-        rel="stylesheet"
-        href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
-    >
-
+    <meta name="theme-color" content="#f5f7f5">
+    <title>Upload data | EnergyAnalytics</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
     <link rel="stylesheet" href="../css/style.css">
 </head>
-
 <body>
-
-<!-- Navbar -->
-<nav class="navbar navbar-expand-lg bg-white border-bottom">
-    <div class="container">
-
-        <a class="navbar-brand fw-bold text-primary"
-           href="dashboard.html">
-            <i class="bi bi-lightning-charge-fill"></i>
-            EnergyAnalytics
-        </a>
-
-        <a href="dashboard.html"
-           class="btn btn-outline-primary btn-sm">
-            <i class="bi bi-arrow-left me-1"></i>
-            Dashboard
-        </a>
-
-    </div>
-</nav>
-
-
-<!-- Main -->
-<main class="container py-5">
-
-    <div class="row justify-content-center">
-
-        <div class="col-lg-9">
-
-            <!-- Page Header -->
-            <div class="text-center mb-5">
-
-                <i class="bi bi-cloud-upload text-primary"
-                   style="font-size: 3rem;"></i>
-
-                <h2 class="fw-bold mt-3">
-                    Upload Energy Data
-                </h2>
-
-                <p class="text-muted">
-                    Upload a CSV or XLSX file with interval start timestamps
-                    and consumption in kWh.
-                </p>
-
+    <header class="app-header" data-app-header>
+        <div class="container app-header-inner">
+            <a class="brand-lockup" href="/pages/profile.html" aria-label="EnergyAnalytics home">
+                <span class="brand-mark"><i class="bi bi-lightning-charge-fill" aria-hidden="true"></i></span>
+                <span class="brand-name">Energy<span>Analytics</span></span>
+            </a>
+            <nav class="app-nav" aria-label="Main navigation">
+                <a class="app-nav-link" href="/pages/profile.html">
+                    <i class="bi bi-building" aria-hidden="true"></i> Business profile
+                </a>
+                <a class="app-nav-link is-active" href="/pages/upload.html" aria-current="page">
+                    <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i> Upload data
+                </a>
+                <a class="app-nav-link" href="/pages/dashboard.html">
+                    <i class="bi bi-grid-1x2" aria-hidden="true"></i> Dashboard
+                </a>
+            </nav>
+            <div class="app-user-actions">
+                <span id="appUserName" class="user-name">Your workspace</span>
+                <form action="/logout" method="POST">
+                    <button class="btn-signout" type="submit" aria-label="Sign out">
+                        <i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Sign out</span>
+                    </button>
+                </form>
             </div>
+        </div>
+    </header>
 
+    <main class="container app-page">
+        <nav class="workflow" aria-label="Setup progress">
+            <ol class="workflow-steps">
+                <li class="workflow-step is-complete">
+                    <a href="/pages/profile.html">
+                        <span class="workflow-number"><i class="bi bi-check2" aria-hidden="true"></i></span>
+                        <span class="workflow-copy"><span>Step 1</span><strong>Business profile</strong></span>
+                    </a>
+                </li>
+                <li class="workflow-step is-current">
+                    <a href="/pages/upload.html" aria-current="step">
+                        <span class="workflow-number">02</span>
+                        <span class="workflow-copy"><span>Step 2</span><strong>Upload data</strong></span>
+                    </a>
+                </li>
+                <li class="workflow-step">
+                    <a href="/pages/dashboard.html">
+                        <span class="workflow-number">03</span>
+                        <span class="workflow-copy"><span>Step 3</span><strong>Dashboard</strong></span>
+                    </a>
+                </li>
+            </ol>
+        </nav>
 
-            <!-- Upload Cards -->
-            <div class="row g-4 justify-content-center">
-                <div class="col-md-8">
-                    <div class="card border-0 shadow-sm upload-card h-100">
-                        <div class="card-body p-4">
-                            <div class="upload-icon mb-3">
-                                <i class="bi bi-filetype-csv"></i>
-                            </div>
-                            <h5 class="fw-bold">
-                                Consumption Data
-                            </h5>
-                            <p class="text-muted small">
-                                Required columns: <code>timestamp</code> and
-                                <code>consumption_kwh</code>. Each value must
-                                be energy consumed during the interval
-                                beginning at that timestamp.
-                            </p>
+        <section class="page-heading">
+            <p class="eyebrow">YOUR ENERGY DATA <span class="eyebrow-divider">/</span> 02</p>
+            <h1>Bring your usage into focus</h1>
+            <p class="page-lead">Analyze interval consumption data or extract details from an electricity bill. These are separate uploads with separate purposes.</p>
+        </section>
 
-                            <label for="consumptionFile"
-                                   class="upload-area">
-                                <i class="bi bi-cloud-arrow-up"></i>
-                                <span class="d-block fw-semibold mt-2">
-                                    Choose Consumption Dataset
-                                </span>
-                                <small class="text-muted">
-                                    CSV or XLSX · maximum 16 MB
-                                </small>
-                            </label>
-                            <input
-                                type="file"
-                                id="consumptionFile"
-                                class="d-none"
-                                accept=".csv,.xlsx"
-                            >
-                            <div id="consumptionFileName"
-                                 class="small text-muted mt-3">
-                            </div>
-                        </div>
-                    </div>
+        <div id="uploadMessage" class="alert d-none" role="status" aria-live="polite"></div>
+
+        <section class="upload-grid" aria-label="Choose what to upload">
+            <article class="upload-panel upload-panel-primary">
+                <div class="upload-panel-top">
+                    <div class="upload-panel-icon"><i class="bi bi-graph-up-arrow" aria-hidden="true"></i></div>
+                    <span class="panel-tag">ANALYSIS</span>
                 </div>
-                <div class="col-md-8">
-                    <div class="card border-0 shadow-sm upload-card h-100">
-                        <div class="card-body p-4">
-                            <div class="upload-icon mb-3">
-                                <i class="bi bi-receipt"></i>
-                            </div>
-                            <h5 class="fw-bold">
-                                Electricity Bill
-                            </h5>
-                            <p class="text-muted small">
-                                Extract the billing period, dates, amount
-                                payable, units, and account details from a bill.
-                            </p>
-
-                            <label for="billFile" class="upload-area">
-                                <i class="bi bi-image"></i>
-                                <span class="d-block fw-semibold mt-2">
-                                    Choose Electricity Bill Image
-                                </span>
-                                <small class="text-muted">
-                                    JPG, JPEG, or PNG · maximum 10 MB
-                                </small>
-                            </label>
-                            <input
-                                type="file"
-                                id="billFile"
-                                class="d-none"
-                                accept=".jpg,.jpeg,.png,image/jpeg,image/png"
-                            >
-                            <div id="billFileName"
-                                 class="small text-muted mt-3">
-                            </div>
-
-                            <div id="billUploadProgress" class="d-none mt-3">
-                                <div
-                                    class="progress"
-                                    role="progressbar"
-                                    aria-label="Electricity bill upload progress"
-                                    aria-valuemin="0"
-                                    aria-valuemax="100"
-                                >
-                                    <div
-                                        id="billUploadProgressBar"
-                                        class="progress-bar"
-                                        style="width: 0%"
-                                    ></div>
-                                </div>
-                                <div
-                                    id="billUploadProgressText"
-                                    class="small text-muted mt-2"
-                                    aria-live="polite"
-                                >
-                                    Preparing upload...
-                                </div>
-                            </div>
-
-                            <div
-                                id="billUploadMessage"
-                                class="alert d-none mt-3"
-                                role="status"
-                                aria-live="polite"
-                            ></div>
-                            <button
-                                type="button"
-                                id="uploadBillButton"
-                                class="btn btn-outline-primary mt-3"
-                            >
-                                <i class="bi bi-file-earmark-text me-2"></i>
-                                Extract Bill Details
-                            </button>
-
-                            <section
-                                id="billSummary"
-                                class="border rounded p-3 mt-4 d-none"
-                                aria-live="polite"
-                            >
-                                <h6 class="fw-bold">Extracted bill summary</h6>
-                                <dl class="row small mb-0">
-                                    <dt class="col-sm-5">Bill date</dt>
-                                    <dd id="billDate" class="col-sm-7"></dd>
-                                    <dt class="col-sm-5">Billing period</dt>
-                                    <dd id="billBillingPeriod" class="col-sm-7"></dd>
-                                    <dt class="col-sm-5">Units consumed</dt>
-                                    <dd id="billUnits" class="col-sm-7"></dd>
-                                    <dt class="col-sm-5">Total amount</dt>
-                                    <dd id="billTotalAmount" class="col-sm-7"></dd>
-                                    <dt class="col-sm-5">Due date</dt>
-                                    <dd id="billDueDate" class="col-sm-7"></dd>
-                                    <dt class="col-sm-5">Consumer/account number</dt>
-                                    <dd id="billAccountNumber" class="col-sm-7"></dd>
-                                    <dt class="col-sm-5">Meter number</dt>
-                                    <dd id="billMeterNumber" class="col-sm-7"></dd>
-                                </dl>
-                            </section>
-                        </div>
-                    </div>
+                <h2>Consumption dataset</h2>
+                <p class="panel-description">Use interval readings to build your dashboard, understand trends, and review recommendations.</p>
+                <div class="data-requirement">
+                    <span class="data-requirement-label">Required columns</span>
+                    <code>timestamp</code><code>consumption_kwh</code>
+                    <span class="data-requirement-note">Each row is the energy used during the interval starting at that timestamp.</span>
                 </div>
-            </div>
 
+                <label for="consumptionFile" class="drop-zone" id="consumptionDropZone" tabindex="0">
+                    <input type="file" id="consumptionFile" class="visually-hidden" accept=".csv,.xlsx">
+                    <span class="drop-icon"><i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i></span>
+                    <span class="drop-title">Choose a CSV or Excel file</span>
+                    <span class="drop-subtitle">or drag and drop it here</span>
+                    <span class="drop-meta">CSV or XLSX · maximum 16 MB</span>
+                </label>
 
-            <div id="uploadMessage"
-                 class="alert d-none mt-4"
-                 role="status"
-                 aria-live="polite">
-            </div>
+                <div class="selected-file-row">
+                    <span id="consumptionFileName" class="selected-file-name" aria-live="polite">No dataset selected</span>
+                    <button type="button" id="removeConsumptionFile" class="file-remove d-none" aria-label="Remove selected dataset">Remove</button>
+                </div>
 
-            <div class="text-center mt-5">
+                <div id="consumptionProgress" class="upload-progress d-none">
+                    <div class="progress" role="progressbar" aria-label="Dataset upload progress" aria-valuemin="0" aria-valuemax="100">
+                        <div id="consumptionProgressBar" class="progress-bar" style="width: 0%"></div>
+                    </div>
+                    <p id="consumptionProgressText" class="progress-label mb-0" aria-live="polite"></p>
+                </div>
 
-                <button
-                    type="button"
-                    id="uploadButton"
-                    class="btn btn-primary btn-lg px-5"
-                >
-                    <i class="bi bi-cloud-upload me-2"></i>
-                    Analyze Dataset
+                <button type="button" id="uploadButton" class="btn btn-primary btn-continue w-100 mt-3">
+                    Analyze dataset <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                </button>
+                <p class="privacy-note"><i class="bi bi-shield-check" aria-hidden="true"></i> Only the data you choose is analyzed. No sample data is added to your dashboard.</p>
+            </article>
+
+            <article class="upload-panel">
+                <div class="upload-panel-top">
+                    <div class="upload-panel-icon upload-panel-icon-muted"><i class="bi bi-receipt" aria-hidden="true"></i></div>
+                    <span class="panel-tag panel-tag-muted">BILL DETAILS</span>
+                </div>
+                <h2>Electricity bill</h2>
+                <p class="panel-description">Extract the billing period, reported units, and amount from a bill image. Compare it with a saved dataset later on your dashboard.</p>
+                <div class="data-requirement bill-requirement">
+                    <span class="data-requirement-label">Supported images</span>
+                    <code>JPG</code><code>JPEG</code><code>PNG</code>
+                    <span class="data-requirement-note">Bill images are separate from consumption analysis and are limited to 10 MB.</span>
+                </div>
+
+                <label for="billFile" class="drop-zone" id="billDropZone" tabindex="0">
+                    <input type="file" id="billFile" class="visually-hidden" accept=".jpg,.jpeg,.png,image/jpeg,image/png">
+                    <span class="drop-icon"><i class="bi bi-image" aria-hidden="true"></i></span>
+                    <span class="drop-title">Choose an electricity bill image</span>
+                    <span class="drop-subtitle">or drag and drop it here</span>
+                    <span class="drop-meta">JPG, JPEG, or PNG · maximum 10 MB</span>
+                </label>
+
+                <div class="selected-file-row">
+                    <span id="billFileName" class="selected-file-name" aria-live="polite">No bill selected</span>
+                    <button type="button" id="removeBillFile" class="file-remove d-none" aria-label="Remove selected bill">Remove</button>
+                </div>
+
+                <div id="billUploadProgress" class="upload-progress d-none">
+                    <div class="progress" role="progressbar" aria-label="Bill upload progress" aria-valuemin="0" aria-valuemax="100">
+                        <div id="billUploadProgressBar" class="progress-bar" style="width: 0%"></div>
+                    </div>
+                    <p id="billUploadProgressText" class="progress-label mb-0" aria-live="polite">Preparing upload...</p>
+                </div>
+                <div id="billUploadMessage" class="alert d-none mt-3" role="status" aria-live="polite"></div>
+                <button type="button" id="uploadBillButton" class="btn btn-outline-primary btn-continue w-100 mt-3">
+                    Extract bill details <i class="bi bi-arrow-right" aria-hidden="true"></i>
                 </button>
 
-                <p class="text-muted small mt-3">
-                    Only data you upload is analyzed. The bundled sample is
-                    for testing and is never loaded automatically.
-                </p>
+                <section id="billSummary" class="bill-summary d-none" aria-live="polite">
+                    <h3>Extracted bill details</h3>
+                    <dl class="bill-summary-grid">
+                        <dt>Bill date</dt><dd id="billDate"></dd>
+                        <dt>Billing period</dt><dd id="billBillingPeriod"></dd>
+                        <dt>Units consumed</dt><dd id="billUnits"></dd>
+                        <dt>Total amount</dt><dd id="billTotalAmount"></dd>
+                        <dt>Due date</dt><dd id="billDueDate"></dd>
+                        <dt>Consumer/account</dt><dd id="billAccountNumber"></dd>
+                        <dt>Meter number</dt><dd id="billMeterNumber"></dd>
+                    </dl>
+                </section>
+            </article>
+        </section>
 
-            </div>
-
+        <div class="page-bottom-note">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <span>Once a dataset has been analyzed successfully, you’ll land on your dashboard. Failed uploads stay here so you can correct the issue and retry.</span>
         </div>
+    </main>
 
-    </div>
-
-</main>
-
-<!-- Footer -->
-<footer class="text-center py-4 text-muted small">
-
-    © 2026 EnergyAnalytics ·
-    Energy Consumption Analysis & Optimization System
-
-</footer>
-
-
-<script src="../js/main.js"></script>
-<script src="../js/upload.js"></script>
-
+    <footer class="app-footer">
+        <div class="container"><span>EnergyAnalytics</span><span>Energy insights grounded in your data.</span></div>
+    </footer>
+    <script src="../js/main.js"></script>
+    <script src="../js/upload.js"></script>
 </body>
 </html>

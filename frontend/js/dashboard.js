@@ -1,9 +1,13 @@
 document.addEventListener("DOMContentLoaded", async () => {
     const status = document.getElementById("analysisStatus");
     const selector = document.getElementById("analysisSelect");
+    const analysisResults = document.getElementById("analysisResults");
+    const emptyState = document.getElementById("analysisEmptyState");
+    const periodLabel = document.getElementById("analysisPeriod");
     let trendChart;
     let periodsChart;
     let comparisonChart;
+
     const billComparisonStatus = document.getElementById(
         "billComparisonStatus"
     );
@@ -22,13 +26,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     compareBillsButton.addEventListener("click", compareSelectedRecords);
 
     try {
-        const [analysesResponse, userResponse, billsResponse] = await Promise.all([
+        const [
+            analysesResponse,
+            userResponse,
+            billsResponse,
+            profileResponse
+        ] = await Promise.all([
             fetch("/api/analyses", { credentials: "same-origin" }),
             fetch("/api/me", { credentials: "same-origin" }),
-            fetch("/api/electricity-bills", { credentials: "same-origin" })
+            fetch("/api/electricity-bills", { credentials: "same-origin" }),
+            fetch("/api/profile", { credentials: "same-origin" })
         ]);
 
-        if ([analysesResponse, userResponse, billsResponse]
+        if ([analysesResponse, userResponse, billsResponse, profileResponse]
             .some((response) => response.status === 401)) {
             window.location.href = "/";
             return;
@@ -37,29 +47,36 @@ document.addEventListener("DOMContentLoaded", async () => {
         const analysesData = await analysesResponse.json();
         const userData = await userResponse.json();
         const billsData = await billsResponse.json();
+        const profileData = profileResponse.ok
+            ? await profileResponse.json()
+            : { profile: {} };
+
         if (!analysesResponse.ok) {
             throw new Error(analysesData.message || "Could not load analyses.");
         }
         if (!userResponse.ok) {
-            throw new Error(userData.message || "Could not load your profile.");
+            throw new Error(userData.message || "Could not load your account.");
         }
         if (!billsResponse.ok) {
             throw new Error(billsData.message || "Could not load saved bills.");
         }
 
-        const welcomeName = document.getElementById("welcomeName");
-        welcomeName.textContent = userData.full_name
-            ? `Welcome, ${userData.full_name}`
-            : "Energy analysis";
+        const businessName = profileData.profile?.businessName;
+        document.getElementById("dashboardContext").textContent =
+            businessName
+                ? `${businessName} · Review your saved consumption analyses.`
+                : "Review your saved consumption analyses and energy patterns.";
 
         const analyses = analysesData.analyses || [];
         initializeBillComparison(analyses, billsData.bills || []);
         selector.replaceChildren();
+
         if (!analyses.length) {
-            selector.add(new Option("No analysis yet", ""));
+            selector.add(new Option("No analyses saved yet", ""));
             renderEmptyState();
             status.textContent =
-                "No uploaded analyses yet. The sample dataset is not loaded automatically.";
+                "There are no saved consumption analyses yet.";
+            periodLabel.textContent = "No analysis selected";
             return;
         }
 
@@ -74,6 +91,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch (error) {
         console.error("Dashboard loading error:", error);
         status.textContent = error.message || "Could not load your dashboard.";
+        status.className = "history-status text-danger mb-0";
     }
 
     selector.addEventListener("change", async () => {
@@ -83,13 +101,15 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
 
     async function loadAnalysis(analysisId) {
-        status.textContent = "Loading saved analysis...";
+        status.className = "history-status mb-0";
+        status.textContent = "Loading saved analysis…";
         try {
             const response = await fetch(
                 `/api/analyses/${encodeURIComponent(analysisId)}`,
                 { credentials: "same-origin" }
             );
             const data = await response.json();
+
             if (response.status === 401) {
                 window.location.href = "/";
                 return;
@@ -97,12 +117,16 @@ document.addEventListener("DOMContentLoaded", async () => {
             if (!response.ok) {
                 throw new Error(data.message || "Could not load this analysis.");
             }
+
+            analysisResults.classList.remove("d-none");
+            emptyState.classList.add("d-none");
             renderAnalysis(data.analysis);
             status.textContent =
                 `${data.analysis.original_filename} · analyzed ` +
                 `${new Date(data.analysis.analyzed_at).toLocaleString()}`;
         } catch (error) {
             console.error("Analysis retrieval error:", error);
+            status.className = "history-status text-danger mb-0";
             status.textContent = error.message || "Could not load this analysis.";
         }
     }
@@ -144,8 +168,8 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     async function compareSelectedRecords() {
         compareBillsButton.disabled = true;
-        billComparisonStatus.className = "small text-muted mt-3 mb-0";
-        billComparisonStatus.textContent = "Checking billing-period coverage...";
+        billComparisonStatus.className = "comparison-status text-muted";
+        billComparisonStatus.textContent = "Checking billing-period coverage…";
         document.getElementById("billComparisonResults").replaceChildren();
         hideComparisonChart();
         try {
@@ -172,7 +196,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         } catch (error) {
             console.error("Bill comparison error:", error);
             billComparisonStatus.className =
-                "alert alert-danger mt-3 mb-0";
+                "alert alert-danger comparison-status";
             billComparisonStatus.textContent =
                 error.message || "Could not compare these records.";
         } finally {
@@ -181,9 +205,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     function renderBillComparison(comparison) {
-        billComparisonStatus.className = comparison.status === "complete"
-            ? "alert alert-success mt-3 mb-0"
-            : "alert alert-warning mt-3 mb-0";
+        billComparisonStatus.className =
+            `alert comparison-status ${
+                comparison.status === "complete"
+                    ? "alert-success"
+                    : "alert-warning"
+            }`;
         billComparisonStatus.textContent = comparison.status_message;
 
         const results = document.getElementById("billComparisonResults");
@@ -241,7 +268,6 @@ document.addEventListener("DOMContentLoaded", async () => {
                     "bill-reported consumption.";
             results.appendChild(direction);
         }
-
         if (comparison.status === "complete") {
             showComparisonChart(comparison);
         }
@@ -251,17 +277,14 @@ document.addEventListener("DOMContentLoaded", async () => {
         const column = document.createElement("div");
         column.className = "col-sm-6 col-lg-4";
         const card = document.createElement("div");
-        card.className = "card h-100 border-0 bg-light";
-        const body = document.createElement("div");
-        body.className = "card-body";
+        card.className = "comparison-result-card h-100";
         const heading = document.createElement("p");
         heading.className = "small text-muted mb-1";
         heading.textContent = title;
         const content = document.createElement("p");
         content.className = "fw-semibold mb-0";
         content.textContent = value;
-        body.append(heading, content);
-        card.appendChild(body);
+        card.append(heading, content);
         column.appendChild(card);
         row.appendChild(column);
     }
@@ -314,7 +337,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                             comparison.bill_consumption_kwh,
                             comparison.csv_consumption_kwh
                         ],
-                        borderWidth: 1
+                        backgroundColor: ["#d9a441", "#16745a"],
+                        borderRadius: 5,
+                        borderWidth: 0
                     }]
                 },
                 options: {
@@ -339,20 +364,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     function renderEmptyState() {
-        document.getElementById("totalConsumption").textContent = "—";
-        document.getElementById("averageDailyConsumption").textContent = "—";
-        document.getElementById("peakConsumption").textContent = "—";
-        document.getElementById("afterHoursPercent").textContent = "—";
-        document.getElementById("analysisInsights").replaceChildren();
-        document.getElementById("analysisRecommendations").replaceChildren();
-        document.getElementById("analysisWarnings").replaceChildren();
-        updateCharts({ daily_consumption: { labels: [], values: [] },
-            business_periods: { labels: [], values: [] } });
+        analysisResults.classList.add("d-none");
+        emptyState.classList.remove("d-none");
+        periodLabel.textContent = "No analysis selected";
+        destroyAnalysisCharts();
     }
 
     function renderAnalysis(analysis) {
         const metrics = analysis.metrics;
         const periods = metrics.business_periods;
+        const dailyLabels = analysis.charts.daily_consumption.labels || [];
+        const firstDate = dailyLabels[0];
+        const lastDate = dailyLabels[dailyLabels.length - 1];
+
         document.getElementById("totalConsumption").textContent =
             formatNumber(metrics.total_consumption_kwh);
         document.getElementById("averageDailyConsumption").textContent =
@@ -363,6 +387,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             periods.after_hours_percent === null
                 ? "N/A"
                 : `${formatNumber(periods.after_hours_percent)}%`;
+        periodLabel.textContent = firstDate && lastDate
+            ? firstDate === lastDate
+                ? firstDate
+                : `${firstDate} — ${lastDate}`
+            : "No dated consumption records";
 
         const insights = [
             `${metrics.record_count} valid interval records across ` +
@@ -392,13 +421,30 @@ document.addEventListener("DOMContentLoaded", async () => {
             analysis.recommendations,
             "recommendation-box"
         );
-        replaceTextList("analysisWarnings", analysis.warnings, "alert alert-warning");
+        replaceTextList(
+            "analysisWarnings",
+            analysis.warnings,
+            "alert alert-warning"
+        );
         updateCharts(analysis.charts);
     }
 
     function replaceTextList(elementId, entries, className) {
         const container = document.getElementById(elementId);
         container.replaceChildren();
+        if (!entries.length) {
+            if (elementId === "analysisWarnings") {
+                return;
+            }
+            const empty = document.createElement("p");
+            empty.className = "empty-copy mb-0";
+            empty.textContent = elementId === "analysisRecommendations"
+                ? "No recommendations are available for this analysis."
+                : "No additional details are available for this analysis.";
+            container.appendChild(empty);
+            return;
+        }
+
         entries.forEach((entry) => {
             const item = document.createElement("div");
             item.className = className;
@@ -415,47 +461,81 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     function updateCharts(charts) {
         if (typeof Chart === "undefined") {
-            status.textContent = "Charts could not load; metric data is still available.";
+            status.textContent =
+                "Charts could not load; metric data is still available.";
             return;
         }
-        if (trendChart) trendChart.destroy();
-        if (periodsChart) periodsChart.destroy();
+        destroyAnalysisCharts();
 
-        const trendCanvas = document.getElementById("consumptionChart");
-        const periodsCanvas = document.getElementById("usageDistributionChart");
-        trendChart = new Chart(trendCanvas, {
-            type: "line",
-            data: {
-                labels: charts.daily_consumption.labels,
-                datasets: [{
-                    label: "Consumption (kWh)",
-                    data: charts.daily_consumption.values,
-                    tension: 0.35,
-                    fill: true,
-                    borderWidth: 2
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: { y: { beginAtZero: true } }
+        trendChart = new Chart(
+            document.getElementById("consumptionChart"),
+            {
+                type: "line",
+                data: {
+                    labels: charts.daily_consumption.labels,
+                    datasets: [{
+                        label: "Consumption (kWh)",
+                        data: charts.daily_consumption.values,
+                        tension: 0.32,
+                        fill: true,
+                        borderColor: "#16745a",
+                        backgroundColor: "rgba(22, 116, 90, 0.10)",
+                        pointBackgroundColor: "#16745a",
+                        pointBorderColor: "#ffffff",
+                        pointBorderWidth: 2,
+                        pointRadius: 3,
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { intersect: false, mode: "index" },
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { grid: { display: false } },
+                        y: { beginAtZero: true, border: { display: false } }
+                    }
+                }
             }
-        });
-        periodsChart = new Chart(periodsCanvas, {
-            type: "doughnut",
-            data: {
-                labels: charts.business_periods.labels,
-                datasets: [{
-                    data: charts.business_periods.values,
-                    borderWidth: 1
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { position: "bottom" } }
+        );
+        periodsChart = new Chart(
+            document.getElementById("usageDistributionChart"),
+            {
+                type: "doughnut",
+                data: {
+                    labels: charts.business_periods.labels,
+                    datasets: [{
+                        data: charts.business_periods.values,
+                        backgroundColor: ["#16745a", "#d9a441", "#9aa9a2"],
+                        hoverOffset: 3,
+                        borderWidth: 3,
+                        borderColor: "#ffffff"
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: "68%",
+                    plugins: {
+                        legend: {
+                            position: "bottom",
+                            labels: { usePointStyle: true, boxWidth: 7 }
+                        }
+                    }
+                }
             }
-        });
+        );
+    }
+
+    function destroyAnalysisCharts() {
+        if (trendChart) {
+            trendChart.destroy();
+            trendChart = null;
+        }
+        if (periodsChart) {
+            periodsChart.destroy();
+            periodsChart = null;
+        }
     }
 });
